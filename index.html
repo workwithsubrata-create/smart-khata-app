@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Khata AI - হিসাব ও বাজেট ট্র্যাকার</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --primary: #1d4ed8;
+      --income: #15803d;
+      --expense: #b91c1c;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      padding-bottom: 90px;
+    }
+    .container { max-width: 520px; margin: 0 auto; }
+    h1 { font-size: 1.35rem; margin: 0 0 12px; color: var(--primary); }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .box small { display: block; color: var(--muted); font-size: 0.78rem; }
+    .box strong { display: block; margin-top: 4px; font-size: 1rem; }
+    .income-txt { color: var(--income); }
+    .expense-txt { color: var(--expense); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .voice-btn {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 12px;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    input, select, .save-btn {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+    }
+    .save-btn {
+      background: #0f766e;
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+    .list { display: flex; flex-direction: column; gap: 8px; }
+    .item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .item-title { font-weight: 600; font-size: 0.95rem; }
+    .item-meta { font-size: 0.78rem; color: var(--muted); }
+    .item-right { display: flex; align-items: center; gap: 10px; }
+    .del-btn {
+      border: none;
+      background: #fee2e2;
+      color: #991b1b;
+      border-radius: 6px;
+      padding: 5px 8px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .ad-slot {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #dbeafe;
+      color: #1e3a8a;
+      text-align: center;
+      padding: 10px;
+      font-size: 0.85rem;
+      border-top: 1px solid #93c5fd;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Smart Khata AI</h1>
+
+    <div class="summary">
+      <div class="box">
+        <small>মোট আয়</small>
+        <strong id="totalIncome" class="income-txt">₹0</strong>
+      </div>
+      <div class="box">
+        <small>মোট খরচ</small>
+        <strong id="totalExpense" class="expense-txt">₹0</strong>
+      </div>
+      <div class="box">
+        <small>হাতে আছে</small>
+        <strong id="balance">₹0</strong>
+      </div>
+    </div>
+
+    <div class="card">
+      <button class="voice-btn" id="voiceBtn">🎤 ভয়েসে হিসাব বলুন (যেমন: বাজারে ২৫০ টাকা খরচ)</button>
+      <div id="statusText" class="item-meta" style="margin-bottom:10px;"></div>
+
+      <div class="form-row">
+        <input type="text" id="titleInput" placeholder="বিবরণ (যেমন: বাজার)" />
+        <input type="number" id="amountInput" placeholder="টাকার অঙ্ক (₹)" />
+      </div>
+      <div class="form-row">
+        <select id="typeInput">
+          <option value="EXPENSE">খরচ (Expense)</option>
+          <option value="INCOME">আয় (Income)</option>
+        </select>
+        <select id="categoryInput">
+          <option value="Food & Grocery">বাজার ও খাবার</option>
+          <option value="Transport">যাতায়াত</option>
+          <option value="Bills">বিল ও রিচার্জ</option>
+          <option value="Health">স্বাস্থ্য</option>
+          <option value="Income">আয় / বেতন</option>
+          <option value="General">অন্যান্য</option>
+        </select>
+      </div>
+      <button class="save-btn" id="addBtn">হিসাব সেভ করুন</button>
+    </div>
+
+    <div class="list" id="expenseList"></div>
+  </div>
+
+  <div class="ad-slot">AdMob Banner Placeholder — প্লে স্টোর বিল্ডে আসল বিজ্ঞাপন যুক্ত হবে</div>
+
+  <script>
+    const STORAGE_KEY = "smart_khata_entries_v1";
+    let entries = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+    const banglaDigits = { "০":"0","১":"1","২":"2","৩":"3","৪":"4","৫":"5","৬":"6","৭":"7","৮":"8","৯":"9" };
+    function normalizeDigits(str) {
+      return str.replace(/[০-৯]/g, d => banglaDigits[d]);
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      render();
+    }
+
+    function addEntry(title, amount, type, category) {
+      if (!amount || amount <= 0) return;
+      entries.unshift({
+        id: Date.now(),
+        title: title.trim() || (type === "INCOME" ? "আয়" : "খরচ"),
+        amount: Number(amount),
+        type,
+        category,
+        date: new Date().toLocaleString("bn-IN")
+      });
+      saveData();
+    }
+
+    function deleteEntry(id) {
+      entries = entries.filter(item => item.id !== id);
+      saveData();
+    }
+
+    function parseVoice(spoken) {
+      const clean = normalizeDigits(spoken.toLowerCase());
+      const numMatch = clean.match(/\d+(\.\d+)?/);
+      const amount = numMatch ? parseFloat(numMatch[0]) : 0;
+
+      const isIncome = ["পেলাম", "আয়", "বেতন", "জমা", "পাইছি", "income", "received", "salary"].some(k => clean.includes(k));
+      const type = isIncome ? "INCOME" : "EXPENSE";
+
+      let category = isIncome ? "Income" : "General";
+      if (clean.includes("বাজার") || clean.includes("খাবার") || clean.includes("food")) category = "Food & Grocery";
+      else if (clean.includes("গাড়ি") || clean.includes("ভাড়া") || clean.includes("টোটো") || clean.includes("travel")) category = "Transport";
+      else if (clean.includes("বিল") || clean.includes("রিচার্জ") || clean.includes("বিদ্যুৎ")) category = "Bills";
+      else if (clean.includes("ওষুধ") || clean.includes("ডাক্তার")) category = "Health";
+
+      return { title: spoken, amount, type, category };
+    }
+
+    function render() {
+      const income = entries.filter(e => e.type === "INCOME").reduce((s, e) => s + e.amount, 0);
+      const expense = entries.filter(e => e.type === "EXPENSE").reduce((s, e) => s + e.amount, 0);
+      const balance = income - expense;
+
+      document.getElementById("totalIncome").textContent = `₹${income}`;
+      document.getElementById("totalExpense").textContent = `₹${expense}`;
+      document.getElementById("balance").textContent = `₹${balance}`;
+
+      const listEl = document.getElementById("expenseList");
+      listEl.innerHTML = entries.map(item => `
+        <div class="item">
+          <div>
+            <div class="item-title">${item.title}</div>
+            <div class="item-meta">${item.category} • ${item.date}</div>
+          </div>
+          <div class="item-right">
+            <strong class="${item.type === "INCOME" ? "income-txt" : "expense-txt"}">
+              ${item.type === "INCOME" ? "+" : "-"}₹${item.amount}
+            </strong>
+            <button class="del-btn" onclick="deleteEntry(${item.id})">মুছুন</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    document.getElementById("addBtn").addEventListener("click", () => {
+      const title = document.getElementById("titleInput").value;
+      const amount = parseFloat(document.getElementById("amountInput").value);
+      const type = document.getElementById("typeInput").value;
+      const category = document.getElementById("categoryInput").value;
+
+      if (!amount || amount <= 0) {
+        alert("সঠিক টাকার পরিমাণ লিখুন।");
+        return;
+      }
+      addEntry(title, amount, type, category);
+      document.getElementById("titleInput").value = "";
+      document.getElementById("amountInput").value = "";
+    });
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const statusText = document.getElementById("statusText");
+    const voiceBtn = document.getElementById("voiceBtn");
+
+    if (!SpeechRecognition) {
+      statusText.textContent = "এই ব্রাউজারে সরাসরি ভয়েস API সাপোর্ট না করলে নিচের ফর্ম ব্যবহার করে হিসাব লিখুন।";
+    } else {
+      voiceBtn.addEventListener("click", () => {
+        const rec = new SpeechRecognition();
+        rec.lang = "bn-IN";
+        rec.interimResults = false;
+        statusText.textContent = "শুনছি... কথা বলুন";
+
+        rec.onresult = (event) => {
+          const spoken = event.results[0][0].transcript;
+          const parsed = parseVoice(spoken);
+          if (parsed.amount > 0) {
+            addEntry(parsed.title, parsed.amount, parsed.type, parsed.category);
+            statusText.textContent = `যোগ হয়েছে: "${spoken}" (₹${parsed.amount})`;
+          } else {
+            statusText.textContent = `শুনেছি: "${spoken}" — টাকার অঙ্ক স্পষ্ট বোঝা যায়নি।`;
+          }
+        };
+
+        rec.onerror = () => {
+          statusText.textContent = "ভয়েস ইনপুট চালু করা যায়নি, মাইক্রোফোন অনুমতি বা ফর্ম চেক করুন।";
+        };
+
+        rec.start();
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>
