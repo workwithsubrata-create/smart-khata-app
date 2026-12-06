@@ -1,11 +1,9 @@
-
-    
 <!DOCTYPE html>
 <html lang="bn">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Khata AI - হিসাব ও ব্যালেন্স ট্র্যাকার</title>
+  <title>Smart Khata AI</title>
   <style>
     :root {
       --bg: #f4f6fb;
@@ -20,7 +18,7 @@
 
     * {
       box-sizing: border-box;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     body {
@@ -36,10 +34,43 @@
       margin: 0 auto;
     }
 
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
     h1 {
       font-size: 1.35rem;
-      margin: 0 0 12px;
+      margin: 0;
       color: var(--primary);
+    }
+
+    .lang-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .lang-btn.active {
+      background: var(--primary);
+      color: #ffffff;
     }
 
     .summary {
@@ -92,10 +123,23 @@
       border-radius: 10px;
       background: var(--primary);
       color: #fff;
-      font-size: 1rem;
+      font-size: 0.96rem;
       font-weight: 600;
       cursor: pointer;
+      margin-bottom: 8px;
+      line-height: 1.35;
+    }
+
+    .voice-btn.listening {
+      background: #1e40af;
+    }
+
+    .voice-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
       margin-bottom: 12px;
+      min-height: 18px;
     }
 
     .form-row {
@@ -138,6 +182,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
     }
 
     .item-title {
@@ -155,6 +200,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-shrink: 0;
     }
 
     .del-btn {
@@ -171,35 +217,43 @@
 </head>
 <body>
   <div class="container">
-    <h1>Smart Khata AI</h1>
+    <div class="header">
+      <h1 id="appTitle">Smart Khata AI</h1>
+      <div class="lang-toggle" role="group" aria-label="Language selector">
+        <button type="button" id="btnBn" class="lang-btn active" onclick="setLanguage('bn')">বাংলা</button>
+        <button type="button" id="btnEn" class="lang-btn" onclick="setLanguage('en')">English</button>
+      </div>
+    </div>
 
     <div class="summary">
       <div class="box">
-        <small>মোট আয়</small>
+        <small id="lblIncome">মোট আয়</small>
         <strong id="totalIncome" class="income-txt">₹0</strong>
       </div>
       <div class="box">
-        <small>মোট খরচ</small>
+        <small id="lblExpense">মোট খরচ</small>
         <strong id="totalExpense" class="expense-txt">₹0</strong>
       </div>
       <div class="box">
-        <small>ব্যালেন্স</small>
+        <small id="lblBalance">ব্যালেন্স</small>
         <strong id="balance">₹0</strong>
       </div>
     </div>
 
     <div class="card">
       <button type="button" id="voiceBtn" class="voice-btn">🎤 ভয়েসে হিসাব বলুন (যেমন: খরচ ২০০ বাজার)</button>
+      <div id="voiceHint" class="voice-hint"></div>
+
       <form id="khataForm">
         <div class="form-row">
           <select id="type">
-            <option value="expense">খরচ (-)</option>
-            <option value="income">আয় (+)</option>
+            <option value="expense" id="optExpense">খরচ (-)</option>
+            <option value="income" id="optIncome">আয় (+)</option>
           </select>
           <input type="number" id="amount" placeholder="টাকার পরিমাণ" required min="1" step="any" />
         </div>
         <input type="text" id="note" placeholder="বিবরণ (যেমন: বাজার, বেতন, ভাড়া)" style="margin-bottom: 8px;" />
-        <button type="submit" class="save-btn">হিসাব সেভ করুন</button>
+        <button type="submit" id="saveBtn" class="save-btn">হিসাব সেভ করুন</button>
       </form>
     </div>
 
@@ -207,28 +261,149 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "smart_khata_entries_v1";
-    let entries = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    const ENTRIES_KEY = "smart_khata_entries_v1";
+    const LANG_KEY = "smart_khata_lang_v1";
 
+    const I18N = {
+      bn: {
+        htmlLang: "bn",
+        pageTitle: "Smart Khata AI - হিসাব ও ব্যালেন্স ট্র্যাকার",
+        appTitle: "Smart Khata AI",
+        totalIncome: "মোট আয়",
+        totalExpense: "মোট খরচ",
+        balance: "ব্যালেন্স",
+        expense: "খরচ",
+        income: "আয়",
+        optExpense: "খরচ (-)",
+        optIncome: "আয় (+)",
+        amountPlaceholder: "টাকার পরিমাণ",
+        notePlaceholder: "বিবরণ (যেমন: বাজার, বেতন, ভাড়া)",
+        saveBtn: "হিসাব সেভ করুন",
+        deleteBtn: "মুছুন",
+        emptyList: "এখনো কোনো হিসাব যুক্ত করা হয়নি।",
+        voiceIdle: "🎤 ভয়েসে হিসাব বলুন (যেমন: খরচ ২০০ বাজার)",
+        voiceListening: "🎧 শুনছি... কথা বলুন",
+        voiceHint: "স্পষ্ট করে বলুন—যেমন: “খরচ ২০০ বাজার” বা “আয় ৫০০০ বেতন”",
+        voiceHeardPrefix: "শুনেছি: ",
+        voiceNotSupported: "এই ডিভাইস বা ব্রাউজারে ভয়েস ইনপুট সাপোর্ট করছে না; ফর্ম ব্যবহার করুন।",
+        voicePermissionDenied: "মাইক্রোফোন অনুমতি দেওয়া হয়নি। সেটিংস থেকে মাইক্রোফোন অনুমতি চালু করুন।",
+        voiceNoSpeech: "কোনো কথা শোনা যায়নি। আবার চেষ্টা করুন বা ফর্ম থেকে লিখুন।",
+        voiceNetworkError: "ভয়েস সার্ভিসে সংযোগ পাওয়া যায়নি। ইন্টারনেট বা ফর্ম ব্যবহার করুন।",
+        voiceGenericError: "ভয়েস ইনপুট নেওয়া যায়নি, ফর্ম থেকে হিসাব লিখুন।",
+        locale: "bn-IN"
+      },
+      en: {
+        htmlLang: "en",
+        pageTitle: "Smart Khata AI - Income & Expense Tracker",
+        appTitle: "Smart Khata AI",
+        totalIncome: "Total Income",
+        totalExpense: "Total Expense",
+        balance: "Balance",
+        expense: "Expense",
+        income: "Income",
+        optExpense: "Expense (-)",
+        optIncome: "Income (+)",
+        amountPlaceholder: "Amount",
+        notePlaceholder: "Note (e.g. Groceries, Salary, Rent)",
+        saveBtn: "Save Entry",
+        deleteBtn: "Delete",
+        emptyList: "No entries added yet.",
+        voiceIdle: "🎤 Speak Entry (e.g. Expense 200 groceries)",
+        voiceListening: "🎧 Listening... Speak now",
+        voiceHint: "Speak clearly—e.g. “Expense 200 groceries” or “Income 5000 salary”",
+        voiceHeardPrefix: "Heard: ",
+        voiceNotSupported: "Voice input is not supported here; please use the form below.",
+        voicePermissionDenied: "Microphone permission was denied. Please allow microphone access in settings.",
+        voiceNoSpeech: "No speech detected. Try again or enter details in the form.",
+        voiceNetworkError: "Voice service network error. Check your connection or use the form.",
+        voiceGenericError: "Could not capture voice input. Please enter the entry using the form.",
+        locale: "en-IN"
+      }
+    };
+
+    let currentLang = localStorage.getItem(LANG_KEY) === "en" ? "en" : "bn";
+    let entries = JSON.parse(localStorage.getItem(ENTRIES_KEY) || "[]");
+
+    const btnBn = document.getElementById("btnBn");
+    const btnEn = document.getElementById("btnEn");
+    const appTitleEl = document.getElementById("appTitle");
+    const lblIncomeEl = document.getElementById("lblIncome");
+    const lblExpenseEl = document.getElementById("lblExpense");
+    const lblBalanceEl = document.getElementById("lblBalance");
     const totalIncomeEl = document.getElementById("totalIncome");
     const totalExpenseEl = document.getElementById("totalExpense");
     const balanceEl = document.getElementById("balance");
     const listEl = document.getElementById("list");
     const formEl = document.getElementById("khataForm");
     const typeEl = document.getElementById("type");
+    const optExpenseEl = document.getElementById("optExpense");
+    const optIncomeEl = document.getElementById("optIncome");
     const amountEl = document.getElementById("amount");
     const noteEl = document.getElementById("note");
+    const saveBtnEl = document.getElementById("saveBtn");
     const voiceBtn = document.getElementById("voiceBtn");
+    const voiceHintEl = document.getElementById("voiceHint");
+
+    function t() {
+      return I18N[currentLang] || I18N.bn;
+    }
 
     function saveEntries() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      localStorage.setItem(ENTRIES_KEY, JSON.stringify(entries));
     }
 
     function formatMoney(num) {
-      return "₹" + Number(num || 0).toLocaleString("en-IN");
+      return "₹" + Number(num || 0).toLocaleString(t().locale);
     }
 
+    function formatDate(isoOrDate) {
+      const d = new Date(isoOrDate);
+      if (isNaN(d.getTime())) return String(isoOrDate || "");
+      return d.toLocaleString(t().locale, { dateStyle: "medium", timeStyle: "short" });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function applyLanguageUI() {
+      const dict = t();
+      document.documentElement.lang = dict.htmlLang;
+      document.title = dict.pageTitle;
+      appTitleEl.textContent = dict.appTitle;
+      lblIncomeEl.textContent = dict.totalIncome;
+      lblExpenseEl.textContent = dict.totalExpense;
+      lblBalanceEl.textContent = dict.balance;
+
+      optExpenseEl.textContent = dict.optExpense;
+      optIncomeEl.textContent = dict.optIncome;
+      amountEl.placeholder = dict.amountPlaceholder;
+      noteEl.placeholder = dict.notePlaceholder;
+      saveBtnEl.textContent = dict.saveBtn;
+
+      if (!voiceBtn.classList.contains("listening")) {
+        voiceBtn.textContent = dict.voiceIdle;
+      }
+      voiceHintEl.textContent = dict.voiceHint;
+
+      btnBn.classList.toggle("active", currentLang === "bn");
+      btnEn.classList.toggle("active", currentLang === "en");
+
+      render();
+    }
+
+    window.setLanguage = function (lang) {
+      currentLang = lang === "en" ? "en" : "bn";
+      localStorage.setItem(LANG_KEY, currentLang);
+      applyLanguageUI();
+    };
+
     function render() {
+      const dict = t();
       let income = 0;
       let expense = 0;
 
@@ -244,36 +419,30 @@
       balanceEl.className = balance >= 0 ? "income-txt" : "expense-txt";
 
       if (entries.length === 0) {
-        listEl.innerHTML = '<div class="card" style="text-align:center; color:var(--muted);">এখনো কোনো হিসাব যুক্ত করা হয়নি।</div>';
+        listEl.innerHTML = `<div class="card" style="text-align:center; color:var(--muted);">${escapeHtml(dict.emptyList)}</div>`;
         return;
       }
 
       listEl.innerHTML = entries
-        .map(
-          (item) => `
+        .map((item) => {
+          const typeLabel = item.type === "income" ? dict.income : dict.expense;
+          const fallbackTitle = item.note && item.note.trim() ? item.note.trim() : typeLabel;
+          return `
           <div class="item">
             <div>
-              <div class="item-title">${escapeHtml(item.note || (item.type === "income" ? "আয়" : "খরচ"))}</div>
-              <div class="item-meta">${item.date} • ${item.type === "income" ? "আয়" : "খরচ"}</div>
+              <div class="item-title">${escapeHtml(fallbackTitle)}</div>
+              <div class="item-meta">${escapeHtml(formatDate(item.createdAt || item.date))} • ${escapeHtml(typeLabel)}</div>
             </div>
             <div class="item-right">
               <strong class="${item.type === "income" ? "income-txt" : "expense-txt"}">
                 ${item.type === "income" ? "+" : "-"}${formatMoney(item.amount)}
               </strong>
-              <button type="button" class="del-btn" onclick="deleteEntry('${item.id}')">মুছুন</button>
+              <button type="button" class="del-btn" onclick="deleteEntry('${item.id}')">${escapeHtml(dict.deleteBtn)}</button>
             </div>
           </div>
-        `
-        )
+        `;
+        })
         .join("");
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
     }
 
     function addEntry(type, amount, note) {
@@ -285,7 +454,7 @@
         type: type === "income" ? "income" : "expense",
         amount: cleanAmount,
         note: (note || "").trim(),
-        date: new Date().toLocaleString("bn-IN", { dateStyle: "medium", timeStyle: "short" })
+        createdAt: new Date().toISOString()
       });
 
       saveEntries();
@@ -307,43 +476,77 @@
     });
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition && voiceBtn) {
-      voiceBtn.addEventListener("click", function () {
-        const recognition = new SpeechRecognition();
-        recognition.lang = "bn-IN";
-        recognition.interimResults = false;
-        voiceBtn.textContent = "🎧 শুনছি... কথা বলুন";
 
-        recognition.onresult = function (event) {
-          const spoken = event.results[0][0].transcript || "";
-          const numMatch = spoken.match(/(\d+(?:\.\d+)?)/);
-          const detectedType = /আয়|পেলাম|জমা|income/i.test(spoken) ? "income" : "expense";
-          const detectedAmount = numMatch ? numMatch[1] : "";
-          const cleanedNote = spoken
-            .replace(/খরচ|আয়|পেলাম|জমা|টাকা|রুপিতে|রুপায়/gi, "")
-            .replace(/(\d+(?:\.\d+)?)/, "")
-            .trim();
+    function parseVoiceText(spoken) {
+      const numMatch = spoken.match(/(\d+(?:,\d+)*(?:\.\d+)?)/);
+      const detectedType = /আয়|পেলাম|জমা|income|received|salary|earned/i.test(spoken)
+        ? "income"
+        : "expense";
+      const detectedAmount = numMatch ? numMatch[1].replace(/,/g, "") : "";
+      const cleanedNote = spoken
+        .replace(/খরচ|আয়|পেলাম|জমা|টাকা|রুপিতে|রুপায়|expense|income|received|earned|rupees|rs/gi, "")
+        .replace(/(\d+(?:,\d+)*(?:\.\d+)?)/, "")
+        .trim();
 
-          typeEl.value = detectedType;
-          if (detectedAmount) amountEl.value = detectedAmount;
-          if (cleanedNote) noteEl.value = cleanedNote;
-        };
-
-        recognition.onerror = function () {
-          alert("ভয়েস ইনপুট নেওয়া যায়নি, ফর্ম থেকে হিসাব লিখুন।");
-        };
-
-        recognition.onend = function () {
-          voiceBtn.textContent = "🎤 ভয়েসে হিসাব বলুন (যেমন: খরচ ২০০ বাজার)";
-        };
-
-        recognition.start();
-      });
-    } else if (voiceBtn) {
-      voiceBtn.style.display = "none";
+      return { detectedType, detectedAmount, cleanedNote };
     }
 
-    render();
+    if (SpeechRecognition && voiceBtn) {
+      voiceBtn.addEventListener("click", function () {
+        const dict = t();
+        try {
+          const recognition = new SpeechRecognition();
+          recognition.lang = currentLang === "en" ? "en-IN" : "bn-IN";
+          recognition.interimResults = false;
+          recognition.maxAlternatives = 1;
+
+          voiceBtn.classList.add("listening");
+          voiceBtn.textContent = dict.voiceListening;
+          voiceHintEl.textContent = dict.voiceHint;
+
+          recognition.onresult = function (event) {
+            const spoken = (event.results[0] && event.results[0][0] && event.results[0][0].transcript) || "";
+            voiceHintEl.textContent = dict.voiceHeardPrefix + spoken;
+
+            const parsed = parseVoiceText(spoken);
+            typeEl.value = parsed.detectedType;
+            if (parsed.detectedAmount) amountEl.value = parsed.detectedAmount;
+            if (parsed.cleanedNote) noteEl.value = parsed.cleanedNote;
+          };
+
+          recognition.onerror = function (event) {
+            const errCode = event && event.error ? event.error : "";
+            if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+              alert(dict.voicePermissionDenied);
+            } else if (errCode === "no-speech") {
+              alert(dict.voiceNoSpeech);
+            } else if (errCode === "network") {
+              alert(dict.voiceNetworkError);
+            } else {
+              alert(dict.voiceGenericError);
+            }
+          };
+
+          recognition.onend = function () {
+            voiceBtn.classList.remove("listening");
+            voiceBtn.textContent = t().voiceIdle;
+          };
+
+          recognition.start();
+        } catch (err) {
+          voiceBtn.classList.remove("listening");
+          voiceBtn.textContent = t().voiceIdle;
+          alert(t().voiceGenericError);
+        }
+      });
+    } else if (voiceBtn) {
+      voiceBtn.addEventListener("click", function () {
+        alert(t().voiceNotSupported);
+      });
+      voiceHintEl.textContent = t().voiceNotSupported;
+    }
+
+    applyLanguageUI();
   </script>
 </body>
 </html>
