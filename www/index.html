@@ -140,6 +140,7 @@
       text-align: center;
       margin-bottom: 12px;
       min-height: 18px;
+      line-height: 1.4;
     }
 
     .form-row {
@@ -283,7 +284,7 @@
         emptyList: "এখনো কোনো হিসাব যুক্ত করা হয়নি।",
         voiceIdle: "🎤 ভয়েসে হিসাব বলুন (যেমন: খরচ ২০০ বাজার)",
         voiceListening: "🎧 শুনছি... কথা বলুন",
-        voiceHint: "স্পষ্ট করে বলুন—যেমন: “খরচ ২০০ বাজার” বা “আয় ৫০০০ বেতন”",
+        voiceHint: "স্পষ্ট করে বলুন—যেমন: “খরচ দুশো বাজার” বা “বেতন পাঁচ হাজার পেলাম”",
         voiceHeardPrefix: "শুনেছি: ",
         voiceNotSupported: "এই ডিভাইসে ভয়েস রেকগনিশন সাপোর্ট করছে না; ফর্ম থেকে হিসাব লিখুন।",
         voicePermissionDenied: "মাইক্রোফোন অনুমতি দেওয়া হয়নি। অনুমতি পপ-আপে Allow দিন বা সেটিংস থেকে চালু করুন।",
@@ -310,7 +311,7 @@
         emptyList: "No entries added yet.",
         voiceIdle: "🎤 Speak Entry (e.g. Expense 200 groceries)",
         voiceListening: "🎧 Listening... Speak now",
-        voiceHint: "Speak clearly—e.g. “Expense 200 groceries” or “Income 5000 salary”",
+        voiceHint: "Speak clearly—e.g. “Spent two hundred on groceries” or “Received 5000 salary”",
         voiceHeardPrefix: "Heard: ",
         voiceNotSupported: "Voice recognition is not supported on this device; please use the form below.",
         voicePermissionDenied: "Microphone permission was denied. Tap Allow on the prompt or enable it in settings.",
@@ -483,17 +484,108 @@
       return String(str || "").replace(/[০-৯]/g, (ch) => map[ch] || ch);
     }
 
+    function extractSpokenNumber(text) {
+      const digitMatch = text.match(/(\d+(?:,\d+)*(?:\.\d+)?)/);
+      if (digitMatch) {
+        const val = parseFloat(digitMatch[1].replace(/,/g, ""));
+        if (!isNaN(val) && val > 0) {
+          return { amount: String(val), matchedToken: digitMatch[1] };
+        }
+      }
+
+      const lower = text.toLowerCase();
+      const wordNumbers = {
+        "এক": 1, "একটা": 1, "একটি": 1, "one": 1, "a": 1, "an": 1,
+        "দুই": 2, "দু": 2, "দুটি": 2, "দুটো": 2, "two": 2,
+        "তিন": 3, "তিনটি": 3, "তিনটে": 3, "three": 3,
+        "চার": 4, "চারটি": 4, "চারটে": 4, "four": 4,
+        "পাঁচ": 5, "পাঁচটি": 5, "পাঁচটে": 5, "five": 5,
+        "ছয়": 6, "ছয়": 6, "ছয়টি": 6, "six": 6,
+        "সাত": 7, "সাতটি": 7, "seven": 7,
+        "আট": 8, "আটটি": 8, "eight": 8,
+        "নয়": 9, "নয়": 9, "নয়টি": 9, "nine": 9,
+        "দশ": 10, "ten": 10,
+        "এগারো": 11, "eleven": 11,
+        "বারো": 12, "twelve": 12,
+        "তেরো": 13, "thirteen": 13,
+        "চৌদ্দ": 14, "fourteen": 14,
+        "পনেরো": 15, "fifteen": 15,
+        "ষোলো": 16, "sixteen": 16,
+        "সতেরো": 17, "seventeen": 17,
+        "আঠারো": 18, "eighteen": 18,
+        "উনিশ": 19, "nineteen": 19,
+        "বিশ": 20, "কুড়ি": 20, "twenty": 20,
+        "পঁচিশ": 25, "twenty five": 25,
+        "তিরিশ": 30, "thirty": 30,
+        "চল্লিশ": 40, "forty": 40,
+        "পঞ্চাশ": 50, "fifty": 50,
+        "ষাট": 60, "sixty": 60,
+        "সত্তর": 70, "seventy": 70,
+        "আশি": 80, "eighty": 80,
+        "নব্বই": 90, "ninety": 90,
+        "একশো": 100, "একশ": 100, "শো": 100, "hundred": 100, "a hundred": 100, "one hundred": 100,
+        "দুশো": 200, "দুইশো": 200, "দুইশ": 200, "two hundred": 200,
+        "তিনশো": 300, "তিনশ": 300, "three hundred": 300,
+        "চারশো": 400, "চারশ": 400, "four hundred": 400,
+        "পাঁচশো": 500, "পাঁচশ": 500, "five hundred": 500,
+        "ছয়শো": 600, "ছয়শো": 600, "ছয়শ": 600, "six hundred": 600,
+        "সাতশো": 700, "সাতশ": 700, "seven hundred": 700,
+        "আটশো": 800, "আটশ": 800, "eight hundred": 800,
+        "নয়শো": 900, "নয়শো": 900, "নয়শ": 900, "nine hundred": 900,
+        "হাজার": 1000, "thousand": 1000,
+        "লাখ": 100000, "লক্ষ": 100000, "lakh": 100000
+      };
+
+      const sortedKeys = Object.keys(wordNumbers).sort((a, b) => b.length - a.length);
+      let total = 0;
+      let current = 0;
+      let matchedAny = false;
+
+      for (const key of sortedKeys) {
+        const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const regex = new RegExp(`(^|\\s|।|,)${escaped}(?=\\s|।|,|$)`, "gi");
+        if (regex.test(lower)) {
+          matchedAny = true;
+          const val = wordNumbers[key];
+          if (val === 1000 || val === 100000) {
+            current = (current || 1) * val;
+            total += current;
+            current = 0;
+          } else if (val === 100) {
+            current = (current || 1) * 100;
+          } else {
+            current += val;
+          }
+        }
+      }
+
+      total += current;
+      if (matchedAny && total > 0) {
+        return { amount: String(total), matchedToken: "" };
+      }
+
+      return { amount: "", matchedToken: "" };
+    }
+
     function parseVoiceText(spoken) {
       const normalized = bengaliToEnglishDigits(spoken);
-      const numMatch = normalized.match(/(\d+(?:,\d+)*(?:\.\d+)?)/);
-      const detectedType = /আয়|পেলাম|জমা|income|received|salary|earned/i.test(spoken)
-        ? "income"
-        : "expense";
-      const detectedAmount = numMatch ? numMatch[1].replace(/,/g, "") : "";
-      const cleanedNote = normalized
-        .replace(/খরচ|আয়|পেলাম|জমা|টাকা|রুপিতে|রুপায়|expense|income|received|earned|rupees|rs/gi, "")
-        .replace(/(\d+(?:,\d+)*(?:\.\d+)?)/g, "")
+      const numInfo = extractSpokenNumber(normalized);
+      const detectedAmount = numInfo.amount;
+
+      const incomePattern = /আয়|পেলাম|পাইলাম|জমা|বেতন|বোনাস|টিউশন|উপহার|income|received|salary|earned|bonus|credited/i;
+      const detectedType = incomePattern.test(normalized) ? "income" : "expense";
+
+      let cleanedNote = normalized
+        .replace(/খরচ|আয়|পেলাম|পাইলাম|জমা|দিলাম|দিয়েছি|দিয়েছিলাম|গেল|গেছে|কিনলাম|কিনেছি|টাকা|রুপিতে|রুপায়|আজকে|আজ|সকালে|বিকালে|রাতে|expense|income|received|earned|spent|paid|rupees|rs|for|on|of|the/gi, " ")
+        .replace(/একশো|একশ|দুশো|দুইশো|দুইশ|তিনশো|তিনশ|চারশো|চারশ|পাঁচশো|পাঁচশ|ছয়শো|ছয়শো|ছয়শ|সাতশো|সাতশ|আটশো|আটশ|নয়শো|নয়শো|নয়শ|হাজার|লাখ|লক্ষ|hundred|thousand|lakh/gi, " ")
+        .replace(/(\d+(?:,\d+)*(?:\.\d+)?)/g, " ")
+        .replace(/[।,]/g, " ")
+        .replace(/\s+/g, " ")
         .trim();
+
+      if (!cleanedNote) {
+        cleanedNote = detectedType === "income" ? t().income : t().expense;
+      }
 
       return { detectedType, detectedAmount, cleanedNote };
     }
@@ -505,11 +597,22 @@
         alert(dict.voiceNoSpeech);
         return;
       }
-      voiceHintEl.textContent = dict.voiceHeardPrefix + text;
       const parsed = parseVoiceText(text);
+      const typeText = parsed.detectedType === "income" ? dict.income : dict.expense;
+      const amtText = parsed.detectedAmount ? `₹${parsed.detectedAmount}` : "";
+      voiceHintEl.textContent = `${dict.voiceHeardPrefix}“${text}” → ${typeText}${amtText ? ` • ${amtText}` : ""}${parsed.cleanedNote ? ` • ${parsed.cleanedNote}` : ""}`;
+
       typeEl.value = parsed.detectedType;
-      if (parsed.detectedAmount) amountEl.value = parsed.detectedAmount;
-      if (parsed.cleanedNote) noteEl.value = parsed.cleanedNote;
+      typeEl.dispatchEvent(new Event("change"));
+
+      if (parsed.detectedAmount) {
+        amountEl.value = parsed.detectedAmount;
+        amountEl.dispatchEvent(new Event("input"));
+      }
+      if (parsed.cleanedNote) {
+        noteEl.value = parsed.cleanedNote;
+        noteEl.dispatchEvent(new Event("input"));
+      }
     }
 
     function getNativeSpeechPlugin() {
