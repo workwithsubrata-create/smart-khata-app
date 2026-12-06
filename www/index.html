@@ -285,8 +285,8 @@
         voiceListening: "🎧 শুনছি... কথা বলুন",
         voiceHint: "স্পষ্ট করে বলুন—যেমন: “খরচ ২০০ বাজার” বা “আয় ৫০০০ বেতন”",
         voiceHeardPrefix: "শুনেছি: ",
-        voiceNotSupported: "এই ডিভাইস বা ব্রাউজারে ভয়েস ইনপুট সাপোর্ট করছে না; ফর্ম ব্যবহার করুন।",
-        voicePermissionDenied: "মাইক্রোফোন অনুমতি দেওয়া হয়নি। অনুমতি পপ-আপে Allow দিন বা সেটিংস থেকে চালু করুন।",
+        voiceNotSupported: "এই WebView-তে সরাসরি ভয়েস রেকগনিশন সাপোর্ট করছে না; ফর্ম থেকে হিসাব লিখুন।",
+        voiceWebViewBlocked: "অ্যাপের মাইক্রোফোন চালু আছে, কিন্তু WebView ব্রাউজার ভয়েস রেকগনিশন ব্লক করছে। নিচের ফর্ম থেকে হিসাব লিখুন।",
         voiceNoSpeech: "কোনো কথা শোনা যায়নি। আবার চেষ্টা করুন বা ফর্ম থেকে লিখুন।",
         voiceNetworkError: "ভয়েস সার্ভিসে সংযোগ পাওয়া যায়নি। ইন্টারনেট বা ফর্ম ব্যবহার করুন।",
         voiceGenericError: "ভয়েস ইনপুট নেওয়া যায়নি, ফর্ম থেকে হিসাব লিখুন।",
@@ -312,8 +312,8 @@
         voiceListening: "🎧 Listening... Speak now",
         voiceHint: "Speak clearly—e.g. “Expense 200 groceries” or “Income 5000 salary”",
         voiceHeardPrefix: "Heard: ",
-        voiceNotSupported: "Voice input is not supported here; please use the form below.",
-        voicePermissionDenied: "Microphone permission was denied. Tap Allow on the prompt or enable it in settings.",
+        voiceNotSupported: "Direct speech recognition is not supported in this WebView; please use the form below.",
+        voiceWebViewBlocked: "Microphone permission is enabled, but this WebView blocks speech recognition. Please enter using the form below.",
         voiceNoSpeech: "No speech detected. Try again or enter details in the form.",
         voiceNetworkError: "Voice service network error. Check your connection or use the form.",
         voiceGenericError: "Could not capture voice input. Please enter the entry using the form.",
@@ -475,26 +475,6 @@
       amountEl.focus();
     });
 
-    async function warmUpMicIfPossible() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        setTimeout(() => {
-          stream.getTracks().forEach((track) => track.stop());
-        }, 250);
-      } catch (_) {
-        // Ignore WebView getUserMedia grant mismatch and let SpeechRecognition handle directly
-      }
-    }
-
-    window.addEventListener("load", function () {
-      setTimeout(function () {
-        warmUpMicIfPossible();
-      }, 600);
-    });
-
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     function parseVoiceText(spoken) {
@@ -536,8 +516,11 @@
 
           recognition.onerror = function (event) {
             const errCode = event && event.error ? event.error : "";
+            voiceBtn.classList.remove("listening");
+            voiceBtn.textContent = t().voiceIdle;
             if (errCode === "not-allowed" || errCode === "service-not-allowed") {
-              alert(dict.voicePermissionDenied);
+              voiceHintEl.textContent = dict.voiceWebViewBlocked;
+              alert(dict.voiceWebViewBlocked);
             } else if (errCode === "no-speech") {
               alert(dict.voiceNoSpeech);
             } else if (errCode === "network") {
@@ -545,6 +528,7 @@
             } else {
               alert(dict.voiceGenericError);
             }
+            amountEl.focus();
           };
 
           recognition.onend = function () {
@@ -556,12 +540,15 @@
         } catch (err) {
           voiceBtn.classList.remove("listening");
           voiceBtn.textContent = t().voiceIdle;
-          alert(t().voiceGenericError);
+          voiceHintEl.textContent = dict.voiceWebViewBlocked;
+          alert(dict.voiceWebViewBlocked);
+          amountEl.focus();
         }
       });
     } else if (voiceBtn) {
       voiceBtn.addEventListener("click", function () {
         alert(t().voiceNotSupported);
+        amountEl.focus();
       });
       voiceHintEl.textContent = t().voiceNotSupported;
     }
