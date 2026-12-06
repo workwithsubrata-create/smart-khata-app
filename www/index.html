@@ -475,25 +475,23 @@
       amountEl.focus();
     });
 
-    async function requestMicPermissionIfNeeded() {
+    async function warmUpMicIfPossible() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return true;
+        return;
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        stream.getTracks().forEach((track) => track.stop());
-        return true;
-      } catch (err) {
-        if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
-          return false;
-        }
-        return true;
+        setTimeout(() => {
+          stream.getTracks().forEach((track) => track.stop());
+        }, 250);
+      } catch (_) {
+        // Ignore WebView getUserMedia grant mismatch and let SpeechRecognition handle directly
       }
     }
 
     window.addEventListener("load", function () {
       setTimeout(function () {
-        requestMicPermissionIfNeeded();
+        warmUpMicIfPossible();
       }, 600);
     });
 
@@ -514,14 +512,8 @@
     }
 
     if (SpeechRecognition && voiceBtn) {
-      voiceBtn.addEventListener("click", async function () {
+      voiceBtn.addEventListener("click", function () {
         const dict = t();
-        const permitted = await requestMicPermissionIfNeeded();
-        if (!permitted) {
-          alert(dict.voicePermissionDenied);
-          return;
-        }
-
         try {
           const recognition = new SpeechRecognition();
           recognition.lang = currentLang === "en" ? "en-IN" : "bn-IN";
