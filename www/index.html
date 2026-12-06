@@ -475,15 +475,24 @@
       amountEl.focus();
     });
 
+    function bengaliToEnglishDigits(str) {
+      const map = {
+        "০": "0", "১": "1", "২": "2", "৩": "3", "৪": "4",
+        "৫": "5", "৬": "6", "৭": "7", "৮": "8", "৯": "9"
+      };
+      return String(str || "").replace(/[০-৯]/g, (ch) => map[ch] || ch);
+    }
+
     function parseVoiceText(spoken) {
-      const numMatch = spoken.match(/(\d+(?:,\d+)*(?:\.\d+)?)/);
+      const normalized = bengaliToEnglishDigits(spoken);
+      const numMatch = normalized.match(/(\d+(?:,\d+)*(?:\.\d+)?)/);
       const detectedType = /আয়|পেলাম|জমা|income|received|salary|earned/i.test(spoken)
         ? "income"
         : "expense";
       const detectedAmount = numMatch ? numMatch[1].replace(/,/g, "") : "";
-      const cleanedNote = spoken
+      const cleanedNote = normalized
         .replace(/খরচ|আয়|পেলাম|জমা|টাকা|রুপিতে|রুপায়|expense|income|received|earned|rupees|rs/gi, "")
-        .replace(/(\d+(?:,\d+)*(?:\.\d+)?)/, "")
+        .replace(/(\d+(?:,\d+)*(?:\.\d+)?)/g, "")
         .trim();
 
       return { detectedType, detectedAmount, cleanedNote };
