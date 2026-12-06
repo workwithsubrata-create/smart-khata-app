@@ -285,8 +285,8 @@
         voiceListening: "🎧 শুনছি... কথা বলুন",
         voiceHint: "স্পষ্ট করে বলুন—যেমন: “খরচ ২০০ বাজার” বা “আয় ৫০০০ বেতন”",
         voiceHeardPrefix: "শুনেছি: ",
-        voiceNotSupported: "এই WebView-তে সরাসরি ভয়েস রেকগনিশন সাপোর্ট করছে না; ফর্ম থেকে হিসাব লিখুন।",
-        voiceWebViewBlocked: "অ্যাপের মাইক্রোফোন চালু আছে, কিন্তু WebView ব্রাউজার ভয়েস রেকগনিশন ব্লক করছে। নিচের ফর্ম থেকে হিসাব লিখুন।",
+        voiceNotSupported: "এই ডিভাইসে ভয়েস রেকগনিশন সাপোর্ট করছে না; ফর্ম থেকে হিসাব লিখুন।",
+        voicePermissionDenied: "মাইক্রোফোন অনুমতি দেওয়া হয়নি। অনুমতি পপ-আপে Allow দিন বা সেটিংস থেকে চালু করুন।",
         voiceNoSpeech: "কোনো কথা শোনা যায়নি। আবার চেষ্টা করুন বা ফর্ম থেকে লিখুন।",
         voiceNetworkError: "ভয়েস সার্ভিসে সংযোগ পাওয়া যায়নি। ইন্টারনেট বা ফর্ম ব্যবহার করুন।",
         voiceGenericError: "ভয়েস ইনপুট নেওয়া যায়নি, ফর্ম থেকে হিসাব লিখুন।",
@@ -312,8 +312,8 @@
         voiceListening: "🎧 Listening... Speak now",
         voiceHint: "Speak clearly—e.g. “Expense 200 groceries” or “Income 5000 salary”",
         voiceHeardPrefix: "Heard: ",
-        voiceNotSupported: "Direct speech recognition is not supported in this WebView; please use the form below.",
-        voiceWebViewBlocked: "Microphone permission is enabled, but this WebView blocks speech recognition. Please enter using the form below.",
+        voiceNotSupported: "Voice recognition is not supported on this device; please use the form below.",
+        voicePermissionDenied: "Microphone permission was denied. Tap Allow on the prompt or enable it in settings.",
         voiceNoSpeech: "No speech detected. Try again or enter details in the form.",
         voiceNetworkError: "Voice service network error. Check your connection or use the form.",
         voiceGenericError: "Could not capture voice input. Please enter the entry using the form.",
@@ -475,8 +475,6 @@
       amountEl.focus();
     });
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
     function parseVoiceText(spoken) {
       const numMatch = spoken.match(/(\d+(?:,\d+)*(?:\.\d+)?)/);
       const detectedType = /আয়|পেলাম|জমা|income|received|salary|earned/i.test(spoken)
@@ -491,12 +489,107 @@
       return { detectedType, detectedAmount, cleanedNote };
     }
 
-    if (SpeechRecognition && voiceBtn) {
-      voiceBtn.addEventListener("click", function () {
+    function applySpokenResult(spoken) {
+      const dict = t();
+      const text = String(spoken || "").trim();
+      if (!text) {
+        alert(dict.voiceNoSpeech);
+        return;
+      }
+      voiceHintEl.textContent = dict.voiceHeardPrefix + text;
+      const parsed = parseVoiceText(text);
+      typeEl.value = parsed.detectedType;
+      if (parsed.detectedAmount) amountEl.value = parsed.detectedAmount;
+      if (parsed.cleanedNote) noteEl.value = parsed.cleanedNote;
+    }
+
+    function getNativeSpeechPlugin() {
+      const cap = window.Capacitor;
+      if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) {
+        return null;
+      }
+      const plugins = cap.Plugins || {};
+      return plugins.SpeechRecognition || null;
+    }
+
+    async function runNativeSpeechRecognition(nativePlugin, langCode) {
+      const dict = t();
+      try {
+        if (typeof nativePlugin.checkPermissions === "function") {
+          const permStatus = await nativePlugin.checkPermissions();
+          const speechPerm = permStatus && (permStatus.speechRecognition || permStatus.microphone);
+          if (speechPerm !== "granted" && typeof nativePlugin.requestPermissions === "function") {
+            const reqStatus = await nativePlugin.requestPermissions();
+            const grantedAfter = reqStatus && (reqStatus.speechRecognition || reqStatus.microphone);
+            if (grantedAfter !== "granted") {
+              alert(dict.voicePermissionDenied);
+              return;
+            }
+          }
+        }
+
+        if (typeof nativePlugin.available === "function") {
+          const avail = await nativePlugin.available();
+          if (avail && avail.available === false) {
+            alert(dict.voiceNotSupported);
+            amountEl.focus();
+            return;
+          }
+        }
+
+        voiceBtn.classList.add("listening");
+        voiceBtn.textContent = dict.voiceListening;
+        voiceHintEl.textContent = dict.voiceHint;
+
+        const result = await nativePlugin.start({
+          language: langCode,
+          maxResults: 1,
+          prompt: dict.voiceHint,
+          partialResults: false,
+          popup: true
+        });
+
+        const matches = result && Array.isArray(result.matches) ? result.matches : [];
+        const spoken = matches.length > 0 ? matches[0] : (result && result.value) || "";
+        applySpokenResult(spoken);
+      } catch (err) {
+        const msg = String((err && (err.message || err.errorMessage)) || "").toLowerCase();
+        if (msg.includes("permission") || msg.includes("denied") || msg.includes("not allowed")) {
+          alert(dict.voicePermissionDenied);
+        } else if (msg.includes("no match") || msg.includes("no speech") || msg.includes("speech timeout")) {
+          alert(dict.voiceNoSpeech);
+        } else {
+          alert(dict.voiceGenericError);
+        }
+        amountEl.focus();
+      } finally {
+        voiceBtn.classList.remove("listening");
+        voiceBtn.textContent = t().voiceIdle;
+      }
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (voiceBtn) {
+      voiceBtn.addEventListener("click", async function () {
         const dict = t();
+        const langCode = currentLang === "en" ? "en-IN" : "bn-IN";
+        const nativePlugin = getNativeSpeechPlugin();
+
+        if (nativePlugin && typeof nativePlugin.start === "function") {
+          await runNativeSpeechRecognition(nativePlugin, langCode);
+          return;
+        }
+
+        if (!SpeechRecognition) {
+          alert(dict.voiceNotSupported);
+          amountEl.focus();
+          return;
+        }
+
         try {
           const recognition = new SpeechRecognition();
-          recognition.lang = currentLang === "en" ? "en-IN" : "bn-IN";
+          recognition.lang = langCode;
           recognition.interimResults = false;
           recognition.maxAlternatives = 1;
 
@@ -506,12 +599,7 @@
 
           recognition.onresult = function (event) {
             const spoken = (event.results[0] && event.results[0][0] && event.results[0][0].transcript) || "";
-            voiceHintEl.textContent = dict.voiceHeardPrefix + spoken;
-
-            const parsed = parseVoiceText(spoken);
-            typeEl.value = parsed.detectedType;
-            if (parsed.detectedAmount) amountEl.value = parsed.detectedAmount;
-            if (parsed.cleanedNote) noteEl.value = parsed.cleanedNote;
+            applySpokenResult(spoken);
           };
 
           recognition.onerror = function (event) {
@@ -519,8 +607,7 @@
             voiceBtn.classList.remove("listening");
             voiceBtn.textContent = t().voiceIdle;
             if (errCode === "not-allowed" || errCode === "service-not-allowed") {
-              voiceHintEl.textContent = dict.voiceWebViewBlocked;
-              alert(dict.voiceWebViewBlocked);
+              alert(dict.voicePermissionDenied);
             } else if (errCode === "no-speech") {
               alert(dict.voiceNoSpeech);
             } else if (errCode === "network") {
@@ -540,17 +627,10 @@
         } catch (err) {
           voiceBtn.classList.remove("listening");
           voiceBtn.textContent = t().voiceIdle;
-          voiceHintEl.textContent = dict.voiceWebViewBlocked;
-          alert(dict.voiceWebViewBlocked);
+          alert(dict.voiceGenericError);
           amountEl.focus();
         }
       });
-    } else if (voiceBtn) {
-      voiceBtn.addEventListener("click", function () {
-        alert(t().voiceNotSupported);
-        amountEl.focus();
-      });
-      voiceHintEl.textContent = t().voiceNotSupported;
     }
 
     applyLanguageUI();
